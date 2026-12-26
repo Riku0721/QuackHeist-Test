@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes, viewport-fit=cover">
+    <title>QuackHeist</title>
+    <style>
+      /*
+       * QuackHeist WebGL 範本
+       * 遊戲固定以手機直式 9:16 顯示。畫布永遠完整塞進瀏覽器視窗，
+       * 多出來的空間留邊，不裁切、不拉伸，電腦與手機看到同一套完整畫面。
+       */
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+        background: #1d2a24;
+      }
+      #unity-container {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        background: #1d2a24;
+      }
+      #unity-canvas {
+        position: absolute;
+        display: block;
+        background: #1F1F20;
+        outline: none;
+        touch-action: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #unity-loading-bar {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        width: 50%;
+        max-width: 260px;
+        display: none;
+      }
+      #unity-progress-bar-empty {
+        width: 100%;
+        height: 10px;
+        border: 2px solid #fff;
+        border-radius: 6px;
+        box-sizing: border-box;
+        overflow: hidden;
+      }
+      #unity-progress-bar-full {
+        width: 0%;
+        height: 100%;
+        background: #fff;
+      }
+      #unity-warning {
+        position: absolute;
+        left: 50%;
+        top: 5%;
+        transform: translate(-50%);
+        max-width: 90%;
+        display: none;
+        font: 14px sans-serif;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="unity-container">
+      <canvas id="unity-canvas" width="540" height="960" tabindex="-1"></canvas>
+      <div id="unity-loading-bar">
+        <div id="unity-progress-bar-empty">
+          <div id="unity-progress-bar-full"></div>
+        </div>
+      </div>
+      <div id="unity-warning"></div>
+    </div>
+    <script>
+      var ASPECT = 9 / 16;
+
+      var container = document.querySelector("#unity-container");
+      var canvas = document.querySelector("#unity-canvas");
+      var loadingBar = document.querySelector("#unity-loading-bar");
+      var progressBarFull = document.querySelector("#unity-progress-bar-full");
+      var warningBanner = document.querySelector("#unity-warning");
+
+      function fitCanvas() {
+        var cw = container.clientWidth;
+        var ch = container.clientHeight;
+        if (cw <= 0 || ch <= 0) return;
+
+        var w = Math.min(cw, Math.floor(ch * ASPECT));
+        var h = Math.floor(w / ASPECT);
+        if (h > ch) {
+          h = ch;
+          w = Math.floor(h * ASPECT);
+        }
+
+        canvas.style.width = w + "px";
+        canvas.style.height = h + "px";
+        canvas.style.left = Math.floor((cw - w) / 2) + "px";
+        canvas.style.top = Math.floor((ch - h) / 2) + "px";
+      }
+
+      window.addEventListener("wheel", function (e) { e.preventDefault(); }, { passive: false });
+      document.addEventListener("touchmove", function (e) {
+        if (e.target === canvas || container.contains(e.target)) e.preventDefault();
+      }, { passive: false });
+      window.addEventListener("keydown", function (e) {
+        var k = e.key;
+        if (k === " " || k === "ArrowUp" || k === "ArrowDown" || k === "PageUp" || k === "PageDown" || k === "Home" || k === "End") e.preventDefault();
+      });
+      canvas.addEventListener("pointerdown", function () { canvas.focus({ preventScroll: true }); });
+
+      fitCanvas();
+      window.addEventListener("resize", fitCanvas);
+      window.addEventListener("orientationchange", function () { setTimeout(fitCanvas, 100); });
+      document.addEventListener("fullscreenchange", fitCanvas);
+      document.addEventListener("webkitfullscreenchange", fitCanvas);
+      if (window.visualViewport) window.visualViewport.addEventListener("resize", fitCanvas);
+      if (window.ResizeObserver) new ResizeObserver(fitCanvas).observe(container);
+
+      function unityShowBanner(msg, type) {
+        function updateBannerVisibility() {
+          warningBanner.style.display = warningBanner.children.length ? "block" : "none";
+        }
+        var div = document.createElement("div");
+        div.innerHTML = msg;
+        warningBanner.appendChild(div);
+        if (type == "error") div.style = "background: red; padding: 10px;";
+        else {
+          if (type == "warning") div.style = "background: yellow; padding: 10px;";
+          setTimeout(function () {
+            warningBanner.removeChild(div);
+            updateBannerVisibility();
+          }, 5000);
+        }
+        updateBannerVisibility();
+      }
+
+      // Build 檔名固定，部署新版時瀏覽器可能把舊 framework 與新 wasm 混用，
+      // 造成 call_indirect signature mismatch。每次載入用同一組版本參數破快取，
+      // 確保 loader/framework/wasm/data 一定同版。
+      var buildVersion = new URLSearchParams(window.location.search).get("v") || Date.now();
+      var versionQuery = "?v=" + encodeURIComponent(buildVersion);
+      var buildUrl = "Build";
+      var loaderUrl = buildUrl + "/adbfe88bc6379f35a81e4964edc218e4.loader.js" + versionQuery;
+      var config = {
+        arguments: [],
+        dataUrl: buildUrl + "/8da7595785dca642fbcbb85b02f95f51.data.unityweb" + versionQuery,
+        frameworkUrl: buildUrl + "/a7abfb43a50ef3f3bde4c3069b27d60c.framework.js.unityweb" + versionQuery,
+        codeUrl: buildUrl + "/af8f22b5461f2b19b069c6ecf688fae5.wasm.unityweb" + versionQuery,
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "DefaultCompany",
+        productName: "QuackHeist",
+        productVersion: "0.0.40",
+        showBanner: unityShowBanner,
+        matchWebGLToCanvasSize: true,
+      };
+
+      loadingBar.style.display = "block";
+
+      var script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onload = function () {
+        createUnityInstance(canvas, config, function (progress) {
+          progressBarFull.style.width = 100 * progress + "%";
+        }).then(function (unityInstance) {
+          loadingBar.style.display = "none";
+          fitCanvas();
+        }).catch(function (message) {
+          alert(message);
+        });
+      };
+      document.body.appendChild(script);
+    </script>
+  </body>
+</html>
